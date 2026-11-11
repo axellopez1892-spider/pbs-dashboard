@@ -17,7 +17,7 @@ label{font-size:11px;font-weight:700;color:var(--muted);display:block;margin-bot
 select,input,textarea,button{font:inherit}select,input{width:100%;border:1px solid #d5dce6;border-radius:9px;padding:9px;background:#fff;color:var(--text)}
 .actions{display:flex;gap:9px;align-items:end}.btn{border:0;border-radius:9px;padding:10px 13px;cursor:pointer;font-weight:700}.primary{background:var(--accent);color:#fff}.secondary{background:#eef3ff;color:#174ea6}.danger{background:#fff0ef;color:#b42318}
 .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
-.card{padding:15px}.kpi-label{font-size:11px;color:var(--muted);font-weight:700}.kpi-value{font-size:25px;font-weight:800;margin:5px 0}.kpi-sub{font-size:11px;color:var(--muted)}
+.card{padding:15px}.kpi-label{font-size:11px;color:var(--muted);font-weight:700}.kpi-value{font-size:25px;font-weight:800;margin:5px 0}.kpi-sub{font-size:11px;color:var(--muted)}.kpi-sub-secondary{font-size:10px;color:#8a94a6;margin-top:3px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 .metric{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metricbox{border:1px solid var(--line);border-radius:10px;padding:12px}.metricbox b{display:block;font-size:20px;margin-top:3px}
 .compliance-charts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
@@ -234,7 +234,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:9px 8px;b
 
 <div class="grid2">
 <div class="panel"><h2>📍 Visitas por departamento</h2><div class="tablewrap"><table><thead><tr><th>Departamento</th><th>Visitas</th><th>%</th></tr></thead><tbody id="deptTable"></tbody></table></div></div>
-<div class="panel"><h2>⚠️ Razones / incidencias</h2><div class="tablewrap"><table><thead><tr><th>Razón</th><th>Casos</th><th>%</th></tr></thead><tbody id="reasonTable"></tbody></table></div></div>
+<div class="panel"><h2>⚠️ Visitas no aplican Pago</h2><div class="tablewrap"><table><thead><tr><th>Razón</th><th>Casos</th><th>%</th></tr></thead><tbody id="reasonTable"></tbody></table></div></div>
 </div>
 
 
@@ -474,18 +474,20 @@ function renderCampaign(){
   status.innerHTML=`<b>🔄 ${esc(name)}</b> · Avance <b>${pct.toFixed(1)}%</b> ${progress}<br>📅 Fecha límite: <b>${deadlineText}</b> · ⏳ Días laborales disponibles: <b>${fmt(daysLeft)}</b> · 🎯 Requerimiento: <b>${fmt(required)} terminales/día</b> · ${projectionOk===null?'⚪ Proyección pendiente':(projectionOk?'🟢 Al ritmo actual, proyecta terminar el '+projectionText:'🔴 Al ritmo actual, proyecta terminar el '+projectionText+', después de la fecha límite')}`;
 }
 function render(){let a=filtered(),meta=+document.getElementById('metaMensual').value||375,dmeta=+document.getElementById('metaDiaria').value||20;
-let execs=uniqFrom(a,'ejecutivo'),tech=execs.length,dates=[...new Set(a.map(r=>{let d=dateVal(r.fecha);return d?d.toISOString().slice(0,10):''}).filter(Boolean))].sort(),days=dates.length,vis=a.length,avg=days?vis/days:0,goal=tech*meta,ach=goal?vis/goal*100:0;
+let execs=uniqFrom(a,'ejecutivo'),tech=execs.length,dates=[...new Set(a.map(r=>{let d=dateVal(r.fecha);return d?d.toISOString().slice(0,10):''}).filter(Boolean))].sort(),days=dates.length,vis=a.length,paidVisits=a.filter(r=>norm(r.pago)==='si').length,noPayVisits=a.length-paidVisits,avg=days?paidVisits/days:0,goal=tech*meta,ach=goal?paidVisits/goal*100:0;
 document.getElementById('kpis').innerHTML=[
-['TOTAL VISITAS',fmt(vis),'Gestiones filtradas'],['DÍAS TRABAJADOS',fmt(days),'Días con registros'],['PROMEDIO DIARIO',fmt(avg),'Visitas por día'],['TÉCNICOS',fmt(tech),'Ejecutivos con visitas'],['META MENSUAL',fmt(goal),'Técnicos × '+meta],['CUMPLIMIENTO',pct(ach),ach>=100?'Sobre meta':'Debajo de meta']
-].map(x=>`<div class="card"><div class="kpi-label">${x[0]}</div><div class="kpi-value">${x[1]}</div><div class="kpi-sub">${x[2]}</div></div>`).join('');
+['TOTAL VISITAS',fmt(paidVisits),'Visitas con pago',`No aplican pago: ${fmt(noPayVisits)}`],['DÍAS TRABAJADOS',fmt(days),'Días con registros'],['PROMEDIO DIARIO',fmt(avg),'Visitas con pago por día'],['TÉCNICOS',fmt(tech),'Ejecutivos con visitas'],['META MENSUAL',fmt(goal),'Técnicos × '+meta],['CUMPLIMIENTO',pct(ach),ach>=100?'Sobre meta':'Debajo de meta']
+].map(x=>`<div class="card"><div class="kpi-label">${x[0]}</div><div class="kpi-value">${x[1]}</div><div class="kpi-sub">${x[2]}</div>${x[3]?`<div class="kpi-sub-secondary">${x[3]}</div>`:''}</div>`).join('');
 renderMoney(a);
-goalBox('generalGoal',tech,meta,vis); ['capitalRuta','capitalProyecto','departamental'].forEach(id=>goalBox(id,0,meta,0));
-renderStaff(a,meta);renderExec(a,meta);renderGroupTable('deptTable',group(a,'departamento'),vis);renderGroupTable('reasonTable',group(a,'razon'),vis,true);renderDaily(a,dmeta,tech)}
+goalBox('generalGoal',tech,meta,paidVisits); ['capitalRuta','capitalProyecto','departamental'].forEach(id=>goalBox(id,0,meta,0));
+renderStaff(a,meta);renderExec(a,meta);renderGroupTable('deptTable',group(a,'departamento'),vis);
+const noPayRows=a.filter(r=>norm(r.pago)!=='si');
+renderGroupTable('reasonTable',group(noPayRows,'razon'),noPayVisits,true);renderDaily(a,dmeta,tech)}
 function uniqFrom(a,k){return [...new Set(a.map(r=>r[k]).filter(x=>String(x).trim()))]}
 function subsetByArea(a,area,sub){return a.filter(r=>norm(r.area)===norm(area)&&(!sub||norm(r.sub)===norm(sub)))}
-function goalBox(id,forcedTech,meta,vis){let el=document.getElementById(id);if(!el)return;if(id==='capitalRuta'){let a=filtered().filter(r=>norm(r.area).includes('capital')&&norm(r.sub).includes('ruta'));let t=uniqFrom(a,'ejecutivo').length;drawGoal(el,t,meta,a.length,'Capital · Ruta')}
-else if(id==='capitalProyecto'){let a=filtered().filter(r=>norm(r.area).includes('capital')&&!norm(r.sub).includes('ruta'));let t=uniqFrom(a,'ejecutivo').length;drawGoal(el,t,meta,a.length,'Capital · Proyecto')}
-else if(id==='departamental'){let a=filtered().filter(r=>!norm(r.area).includes('capital'));let t=uniqFrom(a,'ejecutivo').length;drawGoal(el,t,meta,a.length,'Departamental')}
+function goalBox(id,forcedTech,meta,vis){let el=document.getElementById(id);if(!el)return;if(id==='capitalRuta'){let a=filtered().filter(r=>norm(r.area).includes('capital')&&norm(r.sub).includes('ruta')&&norm(r.pago)==='si');let t=uniqFrom(a,'ejecutivo').length;drawGoal(el,t,meta,a.length,'Capital · Ruta')}
+else if(id==='capitalProyecto'){let a=filtered().filter(r=>norm(r.area).includes('capital')&&!norm(r.sub).includes('ruta')&&norm(r.pago)==='si');let t=uniqFrom(a,'ejecutivo').length;drawGoal(el,t,meta,a.length,'Capital · Proyecto')}
+else if(id==='departamental'){let a=filtered().filter(r=>!norm(r.area).includes('capital')&&norm(r.pago)==='si');let t=uniqFrom(a,'ejecutivo').length;drawGoal(el,t,meta,a.length,'Departamental')}
 else drawGoal(el,forcedTech,meta,vis,'General')}
 function projectionCardHTML(){
   const selected=filtered();
@@ -766,10 +768,13 @@ function renderMoney(a){
     'Capital · Proyecto':a.filter(r=>areaType(r)==='capital'&&!norm(r.sub).includes('ruta')),
     'Departamental':a.filter(r=>areaType(r)==='departamental')
   };
-  document.getElementById('moneyAreaTable').innerHTML=Object.entries(groups).map(([name,x])=>{
+  let areaTotals={gross:0,net:0,count:0};
+  const areaRows=Object.entries(groups).map(([name,x])=>{
     let g=0,n=0,c=0;x.forEach(r=>{let m=moneyFor(r);g+=m.gross;n+=m.net;if(m.gross)c++});
+    areaTotals.gross+=g;areaTotals.net+=n;areaTotals.count+=c;
     return `<tr><td>${name}</td><td>${fmt(c)}</td><td>Q ${g.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>Q ${n.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>$ ${(g/fx).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td></tr>`;
   }).join('');
+  document.getElementById('moneyAreaTable').innerHTML=areaRows+`<tr class="total-row"><td>TOTAL GENERAL</td><td>${fmt(areaTotals.count)}</td><td>Q ${areaTotals.gross.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>Q ${areaTotals.net.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>$ ${(areaTotals.gross/fx).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td></tr>`;
   renderManagementArea(a,'capital');
   renderManagementArea(a,'departamental');
 }
