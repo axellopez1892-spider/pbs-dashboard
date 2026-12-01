@@ -84,6 +84,10 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:9px 8px;b
 .pbs-modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap}
 .pbs-modal-card .note{font-size:13px;color:#64748b}
 
+
+.exec-export-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:-4px 0 10px}
+.exec-export-btn{border:0;border-radius:8px;padding:8px 11px;background:#eef3ff;color:#174ea6;font-size:11px;font-weight:800;cursor:pointer}
+.exec-export-btn:hover{background:#dce8ff}
 </style>
 
 <style>
@@ -229,8 +233,8 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:9px 8px;b
 <div class="panel"><h2>👨‍🔧 Técnicos en calle / distribución operativa</h2><div id="staff"></div></div>
 
 <div class="grid2">
-<div class="panel"><h2>🏆 Productividad por ejecutivo</h2><div class="tablewrap"><table><thead><tr><th>#</th><th>Ejecutivo</th><th>Visitas</th><th>Meta</th><th>%</th><th>Diferencia</th><th>Producción</th><th>Producción</th></tr></thead><tbody id="execTable"></tbody></table></div></div>
-<div class="panel"><h2>🔧 Detalle de gestiones por ejecutivo</h2><div class="tablewrap exec-detail-wrap"><table class="exec-detail-table"><thead><tr><th>#</th><th>Ejecutivo</th><th>🔧 Averías</th><th>🛠️ Mant.</th><th>📦 Inst.</th><th>🔄 Mig.</th><th>♻️ Recup.</th><th>⚙️ Reprog.</th><th>Total</th></tr></thead><tbody id="execDetailTable"></tbody></table></div><div class="note" style="margin-top:8px">Detalle de visitas realizadas por cada ejecutivo según el tipo de gestión.</div></div>
+<div class="panel"><h2>🏆 Productividad por ejecutivo</h2><div class="exec-export-actions"><button type="button" class="exec-export-btn no-print" onclick="downloadExecRanking()">⬇ Descargar ranking</button></div><div class="tablewrap"><table><thead><tr><th>#</th><th>Ejecutivo</th><th>Visitas</th><th>Meta</th><th>%</th><th>Diferencia</th><th>Producción</th><th>Producción</th></tr></thead><tbody id="execTable"></tbody></table></div></div>
+<div class="panel"><h2>🔧 Detalle de gestiones por ejecutivo</h2><div class="exec-export-actions"><button type="button" class="exec-export-btn no-print" onclick="downloadExecDetail()">⬇ Descargar detalle</button></div><div class="tablewrap exec-detail-wrap"><table class="exec-detail-table"><thead><tr><th>#</th><th>Ejecutivo</th><th>🔧 Averías</th><th>🛠️ Mant.</th><th>📦 Inst.</th><th>🔄 Mig.</th><th>♻️ Recup.</th><th>⚙️ Reprog.</th><th>Total</th></tr></thead><tbody id="execDetailTable"></tbody></table></div><div class="note" style="margin-top:8px">Detalle de visitas realizadas por cada ejecutivo según el tipo de gestión.</div></div>
 </div>
 
 <div class="grid2">
@@ -579,14 +583,39 @@ function drawGoal(el,t,meta,vis,title){
     </div>`;
 }
 function renderStaff(a,meta){let groups={'Capital · Ruta':a.filter(r=>norm(r.area).includes('capital')&&norm(r.sub).includes('ruta')),'Capital · Proyecto':a.filter(r=>norm(r.area).includes('capital')&&!norm(r.sub).includes('ruta')),'Departamental':a.filter(r=>!norm(r.area).includes('capital'))};let h='<table><thead><tr><th>Operación</th><th>Técnicos</th><th>Visitas</th><th>Meta mensual</th><th>Cumplimiento</th></tr></thead><tbody>';Object.entries(groups).forEach(([n,x])=>{let t=uniqFrom(x,'ejecutivo').length,g=t*meta,p=g?x.length/g*100:0;h+=`<tr><td>${n}</td><td>${t}</td><td>${fmt(x.length)}</td><td>${fmt(g)}</td><td>${badge(p)}</td></tr>`});h+='</tbody></table>';document.getElementById('staff').innerHTML=h}
+
+// Datos de exportación: se alimentan con los mismos registros y filtros visibles en el dashboard.
+let execRankingExportData=[];
+let execDetailExportData=[];
+function csvCell(value){
+  const text=String(value==null?'':value);
+  return '"' + text.replace(/"/g,'""') + '"';
+}
+function downloadExecCsv(filename,headers,rows){
+  const csv='\uFEFF'+[headers,...rows].map(row=>row.map(csvCell).join(';')).join('\r\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;link.download=filename;document.body.appendChild(link);
+  link.click();link.remove();URL.revokeObjectURL(url);
+}
+function downloadExecRanking(){
+  if(!execRankingExportData.length){alert('No hay datos de productividad para descargar.');return;}
+  downloadExecCsv('ranking_productividad_ejecutivos.csv',
+    ['Ejecutivo','Visitas','Meta','Porcentaje','Diferencia'],
+    execRankingExportData);
+}
+function downloadExecDetail(){
+  if(!execDetailExportData.length){alert('No hay detalle de gestiones para descargar.');return;}
+  downloadExecCsv('detalle_gestiones_por_ejecutivo.csv',
+    ['Ejecutivo','Averías','Mant.','Inst.','Mig.','Recup.','Reprog.','Total'],
+    execDetailExportData);
+}
 function renderExec(a,meta){
   let g=groupRows(a,'ejecutivo').sort((x,y)=>y.n-x.n);
-  document.getElementById('execTable').innerHTML=g.map((x,i)=>{
-    let p=x.n/meta*100;
-    let prod=x.rows.reduce((s,r)=>s+moneyFor(r).gross,0);
-    return `<tr><td>${i+1}</td><td>${esc(x.k)}</td><td>${fmt(x.n)}</td><td>${fmt(meta)}</td><td>${badge(p)}</td><td class="${x.n-meta>=0?'good':'bad'}">${x.n-meta>=0?'+':''}${fmt(x.n-meta)}</td><td>Q ${prod.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td></td></tr>`
-  }).join('');
-
+  execRankingExportData=g.map(x=>[
+    x.k,x.n,meta,((meta?x.n/meta*100:0).toFixed(2))+'%',(x.n-meta>=0?'+':'')+(x.n-meta)
+  ]);
   const tipos=[
     ['averia',['avería','averia','averias','averías']],
     ['mantenimiento',['mantenimiento','mantenimientos']],
@@ -595,6 +624,16 @@ function renderExec(a,meta){
     ['recuperacion',['recuperación','recuperacion','recuperaciones']],
     ['reprogramacion',['reprogramación','reprogramacion','reprogramaciones']]
   ];
+  execDetailExportData=g.map(x=>{
+    const counts=tipos.map(([,vals])=>x.rows.filter(r=>vals.includes(norm(r.motivo))).length);
+    return [x.k,...counts,x.n];
+  });
+  document.getElementById('execTable').innerHTML=g.map((x,i)=>{
+    let p=x.n/meta*100;
+    let prod=x.rows.reduce((s,r)=>s+moneyFor(r).gross,0);
+    return `<tr><td>${i+1}</td><td>${esc(x.k)}</td><td>${fmt(x.n)}</td><td>${fmt(meta)}</td><td>${badge(p)}</td><td class="${x.n-meta>=0?'good':'bad'}">${x.n-meta>=0?'+':''}${fmt(x.n-meta)}</td><td>Q ${prod.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td></td></tr>`
+  }).join('');
+
   document.getElementById('execDetailTable').innerHTML=g.map((x,i)=>{
     const counts=tipos.map(([,vals])=>x.rows.filter(r=>vals.includes(norm(r.motivo))).length);
     return `<tr><td>${i+1}</td><td><b>${esc(x.k)}</b></td>${counts.map(n=>`<td>${fmt(n)}</td>`).join('')}<td><b>${fmt(x.n)}</b></td></tr>`;
