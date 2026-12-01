@@ -112,6 +112,9 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:9px 8px;b
 @media print{.management-production-grid{grid-template-columns:1fr 1fr}.management-area-block{break-inside:avoid}}
 </style>
 
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body>
 <div class="header"><div class="wrap header-inner" style="padding:0">
@@ -233,8 +236,8 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:9px 8px;b
 <div class="panel"><h2>👨‍🔧 Técnicos en calle / distribución operativa</h2><div id="staff"></div></div>
 
 <div class="grid2">
-<div class="panel"><h2>🏆 Productividad por ejecutivo</h2><div class="exec-export-actions"><button type="button" class="exec-export-btn no-print" onclick="downloadExecRanking()">⬇ Descargar ranking</button></div><div class="tablewrap"><table><thead><tr><th>#</th><th>Ejecutivo</th><th>Visitas</th><th>Meta</th><th>%</th><th>Diferencia</th><th>Producción</th><th>Producción</th></tr></thead><tbody id="execTable"></tbody></table></div></div>
-<div class="panel"><h2>🔧 Detalle de gestiones por ejecutivo</h2><div class="exec-export-actions"><button type="button" class="exec-export-btn no-print" onclick="downloadExecDetail()">⬇ Descargar detalle</button></div><div class="tablewrap exec-detail-wrap"><table class="exec-detail-table"><thead><tr><th>#</th><th>Ejecutivo</th><th>🔧 Averías</th><th>🛠️ Mant.</th><th>📦 Inst.</th><th>🔄 Mig.</th><th>♻️ Recup.</th><th>⚙️ Reprog.</th><th>Total</th></tr></thead><tbody id="execDetailTable"></tbody></table></div><div class="note" style="margin-top:8px">Detalle de visitas realizadas por cada ejecutivo según el tipo de gestión.</div></div>
+<div class="panel"><h2>🏆 Productividad por ejecutivo</h2><div class="exec-export-actions"><button type="button" class="exec-export-btn no-print" onclick="downloadExecRanking()">📄 Descargar ranking PDF</button></div><div class="tablewrap"><table><thead><tr><th>#</th><th>Ejecutivo</th><th>Visitas</th><th>Meta</th><th>%</th><th>Diferencia</th><th>Producción</th><th>Producción</th></tr></thead><tbody id="execTable"></tbody></table></div></div>
+<div class="panel"><h2>🔧 Detalle de gestiones por ejecutivo</h2><div class="exec-export-actions"><button type="button" class="exec-export-btn no-print" onclick="downloadExecDetail()">📄 Descargar detalle PDF</button></div><div class="tablewrap exec-detail-wrap"><table class="exec-detail-table"><thead><tr><th>#</th><th>Ejecutivo</th><th>🔧 Averías</th><th>🛠️ Mant.</th><th>📦 Inst.</th><th>🔄 Mig.</th><th>♻️ Recup.</th><th>⚙️ Reprog.</th><th>Total</th></tr></thead><tbody id="execDetailTable"></tbody></table></div><div class="note" style="margin-top:8px">Detalle de visitas realizadas por cada ejecutivo según el tipo de gestión.</div></div>
 </div>
 
 <div class="grid2">
@@ -587,29 +590,59 @@ function renderStaff(a,meta){let groups={'Capital · Ruta':a.filter(r=>norm(r.ar
 // Datos de exportación: se alimentan con los mismos registros y filtros visibles en el dashboard.
 let execRankingExportData=[];
 let execDetailExportData=[];
-function csvCell(value){
-  const text=String(value==null?'':value);
-  return '"' + text.replace(/"/g,'""') + '"';
+function execPdfPeriod(){
+  const selected=document.getElementById('pbsPeriodSelect');
+  if(!selected || !selected.value || selected.value==='TODOS') return 'Todos los períodos';
+  return selected.value;
 }
-function downloadExecCsv(filename,headers,rows){
-  const csv='\uFEFF'+[headers,...rows].map(row=>row.map(csvCell).join(';')).join('\r\n');
-  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
-  const url=URL.createObjectURL(blob);
-  const link=document.createElement('a');
-  link.href=url;link.download=filename;document.body.appendChild(link);
-  link.click();link.remove();URL.revokeObjectURL(url);
+function downloadExecPdf(filename,title,headers,rows,orientation){
+  if(!window.jspdf || !window.jspdf.jsPDF){
+    alert('No se pudo cargar el generador PDF. Verifica tu conexión a internet y vuelve a intentarlo.');
+    return;
+  }
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:orientation||'landscape',unit:'mm',format:'a4'});
+  const period=execPdfPeriod();
+  const generated=new Date().toLocaleString('es-GT');
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(16);
+  doc.text('Dashboard de Productividad PBS',14,16);
+  doc.setFontSize(12);
+  doc.text(title,14,24);
+  doc.setFont('helvetica','normal');
+  doc.setFontSize(9);
+  doc.text('Período: '+period,14,31);
+  doc.text('Generado: '+generated,14,36);
+  doc.autoTable({
+    startY:42,
+    head:[headers],
+    body:rows,
+    theme:'grid',
+    styles:{font:'helvetica',fontSize:8,cellPadding:2.4,overflow:'linebreak',textColor:[23,32,51],lineColor:[220,226,235],lineWidth:0.15},
+    headStyles:{fillColor:[21,94,239],textColor:[255,255,255],fontStyle:'bold'},
+    alternateRowStyles:{fillColor:[246,248,251]},
+    margin:{left:14,right:14},
+    didDrawPage:function(data){
+      const pageCount=doc.internal.getNumberOfPages();
+      doc.setFontSize(8);
+      doc.setTextColor(100);
+      doc.text('PBS · Control de productividad',14,doc.internal.pageSize.getHeight()-8);
+      doc.text('Página '+data.pageNumber+' de '+pageCount,doc.internal.pageSize.getWidth()-14,doc.internal.pageSize.getHeight()-8,{align:'right'});
+    }
+  });
+  doc.save(filename);
 }
 function downloadExecRanking(){
   if(!execRankingExportData.length){alert('No hay datos de productividad para descargar.');return;}
-  downloadExecCsv('ranking_productividad_ejecutivos.csv',
+  downloadExecPdf('ranking_productividad_ejecutivos.pdf','Productividad por ejecutivo',
     ['Ejecutivo','Visitas','Meta','Porcentaje','Diferencia'],
-    execRankingExportData);
+    execRankingExportData,'portrait');
 }
 function downloadExecDetail(){
   if(!execDetailExportData.length){alert('No hay detalle de gestiones para descargar.');return;}
-  downloadExecCsv('detalle_gestiones_por_ejecutivo.csv',
+  downloadExecPdf('detalle_gestiones_por_ejecutivo.pdf','Detalle de gestiones por ejecutivo',
     ['Ejecutivo','Averías','Mant.','Inst.','Mig.','Recup.','Reprog.','Total'],
-    execDetailExportData);
+    execDetailExportData,'landscape');
 }
 function renderExec(a,meta){
   let g=groupRows(a,'ejecutivo').sort((x,y)=>y.n-x.n);
